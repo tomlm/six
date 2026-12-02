@@ -35,7 +35,7 @@ foreach (var arg in args)
 
 static int Usage()
 {
-    Console.Error.WriteLine("Usage: six [--kitty | --sixel] <folder>");
+    Console.Error.WriteLine("Usage: six [--kitty | --sixel] <folder | file>");
     Console.Error.WriteLine("       six [--kitty | --sixel] --probe");
     Console.Error.WriteLine();
     Console.Error.WriteLine("  -k, --kitty    draw with the kitty graphics protocol, whatever the terminal says");
@@ -53,23 +53,45 @@ if (probe)
 if (folderArg == null)
     return Usage();
 
-string folder = Path.GetFullPath(folderArg);
-if (!Directory.Exists(folder))
+// A file opens that image, with the rest of its folder to step through -- what a file manager's
+// "open" means. A folder is browsed whole, subfolders and all, as before.
+string target = Path.GetFullPath(folderArg);
+string? startFile = null;
+string folder;
+if (File.Exists(target))
 {
-    Console.Error.WriteLine($"Directory not found: {folder}");
+    startFile = target;
+    folder = Path.GetDirectoryName(target)!;
+}
+else if (Directory.Exists(target))
+{
+    folder = target;
+}
+else
+{
+    Console.Error.WriteLine($"File or directory not found: {target}");
     return 1;
 }
 
 var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".ico", ".tiff", ".tif" };
 
-var allFiles = Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories)
+// Only the file's own folder: the picture may sit in a home directory, and walking everything
+// beneath it before showing one image would be a long wait for something nobody asked for.
+var allFiles = Directory.EnumerateFiles(folder, "*.*",
+        startFile == null ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
     .Where(f => extensions.Contains(Path.GetExtension(f)))
     .ToArray();
+
+// The file asked for is shown whatever its extension says.
+if (startFile != null && !allFiles.Contains(startFile, StringComparer.OrdinalIgnoreCase))
+    allFiles = allFiles.Append(startFile).ToArray();
 Array.Sort(allFiles, StringComparer.OrdinalIgnoreCase);
 
+// Opening one file, its neighbours by name are what next and previous should mean, not a shuffle.
+var initialSort = startFile == null ? SortMode.Random : SortMode.Name;
 var files = (string[])allFiles.Clone();
-ApplySort(files, allFiles, SortMode.Random, groupByFolder: false);
+ApplySort(files, allFiles, initialSort, groupByFolder: false);
 
 static void Shuffle(string[] arr)
 {
@@ -147,9 +169,11 @@ if (files.Length == 0)
     return 1;
 }
 
-int index = 0;
+int index = startFile == null
+    ? 0
+    : Math.Max(0, Array.FindIndex(files, f => string.Equals(f, startFile, StringComparison.OrdinalIgnoreCase)));
 bool quit = false;
-var sortMode = SortMode.Random;
+var sortMode = initialSort;
 var lastSortMode = SortMode.Name; // restored when '.' toggles out of random
 bool groupByFolder = false;
 bool autoAdvance = false;

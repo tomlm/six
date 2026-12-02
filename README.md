@@ -70,9 +70,13 @@ dotnet tool install -g Six
 
 ```bash
 six <folder>
+six <file>
 ```
 
-Recursively scans `<folder>` for images and opens the viewer.
+Given a folder, recursively scans it for images and opens the viewer.
+
+Given an image file, opens the viewer on that image, with the other images in the same folder
+(not its subfolders) sorted by name, so next and previous step to its neighbours.
 
 ## Key Bindings
 

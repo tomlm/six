@@ -101,22 +101,45 @@ public partial class MainWindow : Window
             Close();
     }
 
-    public void Initialize(string folder)
+    /// <summary>
+    /// Opens a folder to browse, subfolders and all, or an image file to show, with the rest of
+    /// its folder to step through -- what a file manager's "open" means.
+    /// </summary>
+    public void Initialize(string path)
     {
-        _folder = Path.GetFullPath(folder);
-        if (!Directory.Exists(_folder))
+        var target = Path.GetFullPath(path);
+        string? startFile = null;
+        if (File.Exists(target))
         {
-            Header.Text = $"Directory not found: {_folder}";
+            startFile = target;
+            _folder = Path.GetDirectoryName(target)!;
+        }
+        else if (Directory.Exists(target))
+        {
+            _folder = target;
+        }
+        else
+        {
+            Header.Text = $"File or directory not found: {target}";
             return;
         }
 
-        _allFiles = Directory.EnumerateFiles(_folder, "*.*", SearchOption.AllDirectories)
+        // Only the file's own folder: the picture may sit in a home directory, and walking
+        // everything beneath it before showing one image would be a long wait.
+        _allFiles = Directory.EnumerateFiles(_folder, "*.*",
+                startFile == null ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
             .Where(f => Extensions.Contains(Path.GetExtension(f)))
             .ToArray();
+
+        // The file asked for is shown whatever its extension says.
+        if (startFile != null && !_allFiles.Contains(startFile, StringComparer.OrdinalIgnoreCase))
+            _allFiles = _allFiles.Append(startFile).ToArray();
         Array.Sort(_allFiles, StringComparer.OrdinalIgnoreCase);
 
+        // Opening one file, its neighbours by name are what next and previous should mean.
+        _sortMode = startFile == null ? SortMode.Random : SortMode.Name;
         _files = (string[])_allFiles.Clone();
-        ApplySort(_files, _allFiles, SortMode.Random, false);
+        ApplySort(_files, _allFiles, _sortMode, false);
 
         if (_files.Length == 0)
         {
@@ -124,7 +147,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        _index = 0;
+        _index = startFile == null
+            ? 0
+            : Math.Max(0, Array.FindIndex(_files, f => string.Equals(f, startFile, StringComparison.OrdinalIgnoreCase)));
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _timer.Tick += (_, _) =>
         {
