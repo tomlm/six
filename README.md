@@ -4,10 +4,6 @@
 
 # Six
 
-![Screenshot](https://raw.githubusercontent.com/tomlm/Six/refs/heads/main/screenshot.gif)
-
-# Six
-
 A terminal image viewer that renders images using [Kitty graphics](https://sw.kovidgoyal.net/kitty/graphics-protocol/) or [Sixel](https://en.wikipedia.org/wiki/Sixel), allowing you to browse a folder full of images directly in your terminal.
 
 
