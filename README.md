@@ -23,10 +23,17 @@ A terminal image viewer that renders images using [Kitty graphics](https://sw.ko
 - Image upscaling via [upscayl](https://github.com/upscayl/upscayl-ncnn) (`U`)
 - Delete files directly from the viewer
 - Open images in the default OS viewer (`O`)
+- Shows ANSI art (`.ans`) as text at its own size, clipped to the window rather than scaled
+- Redraws for the new size when the terminal is resized
 
 ## Supported Formats
 
-`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, `.webp`, `.ico`, `.tiff`, `.tif`
+`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, `.webp`, `.ico`, `.tiff`, `.tif`, and ANSI art in `.ans`
+
+ANSI art is read as code page 437, DOS style, with the width from its SAUCE record (80 columns
+without one) and iCE colours when SAUCE asks for them; a file that is valid UTF-8 is read as UTF-8.
+It is drawn as text in the terminal's own font, centred when it is narrower than the window and cut
+off at the window's edges when it is wider or taller.
 
 ## Requirements
 
