@@ -74,7 +74,7 @@ else
 }
 
 var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".ico", ".tiff", ".tif" };
+    { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".ico", ".tiff", ".tif", ".ans" };
 
 // Only the file's own folder: the picture may sit in a home directory, and walking everything
 // beneath it before showing one image would be a long wait for something nobody asked for.
@@ -182,6 +182,9 @@ string searchQuery = "";
 var sixelCache = new Dictionary<string, CachedFrame>();
 var preloadLock = new object();
 
+// The grid the screen was last drawn for; a different one means the terminal was resized.
+int drawnCols = -1, drawnRows = -1;
+
 // Alternative image cycling: same filename in different directories
 int altIndex = -1; // -1 means showing the playlist file itself
 string? altBasePath = null; // the playlist entry we're showing alternatives for
@@ -218,6 +221,9 @@ try
 
     void Redraw()
     {
+        drawnCols = Console.WindowWidth;
+        drawnRows = Console.WindowHeight;
+
         if (files.Length == 0)
         {
             // Only a search narrows the list to nothing; everything else that empties it quits.
@@ -722,6 +728,15 @@ try
             lastAdvance = Environment.TickCount64;
             Redraw();
         }
+        else if (Console.WindowWidth != drawnCols || Console.WindowHeight != drawnRows)
+        {
+            // The terminal was resized. Wait for it to settle -- a drag resizes it many times over --
+            // then draw again for the new size.
+            int cols = Console.WindowWidth, rows = Console.WindowHeight;
+            Thread.Sleep(150);
+            if (Console.WindowWidth == cols && Console.WindowHeight == rows)
+                Redraw();
+        }
         else
         {
             Thread.Sleep(50);
@@ -888,7 +903,7 @@ static void TrimAndPreload(string[] files, int index, int availWidthPx, int avai
     {
         string nextPath = files[nextIdx];
         bool needsPreload;
-        lock (preloadLock) { needsPreload = !cache.ContainsKey(nextPath); }
+        lock (preloadLock) { needsPreload = !IsAnsiArt(nextPath) && !cache.ContainsKey(nextPath); }
         if (needsPreload)
         {
             int aw = availWidthPx, ah = availHeightPx, cw = cellW, ch = cellH;
@@ -908,7 +923,7 @@ static void TrimAndPreload(string[] files, int index, int availWidthPx, int avai
     {
         string prevPath = files[prevIdx];
         bool needsPreload;
-        lock (preloadLock) { needsPreload = !cache.ContainsKey(prevPath); }
+        lock (preloadLock) { needsPreload = !IsAnsiArt(prevPath) && !cache.ContainsKey(prevPath); }
         if (needsPreload)
         {
             int aw = availWidthPx, ah = availHeightPx, cw = cellW, ch = cellH;
@@ -985,12 +1000,19 @@ static void ShowImage(string displayPath, int totalFiles, int index, SortMode so
     string grp = groupByFolder ? " GRP" : "";
     string auto = autoAdvance ? " AUTO" : "";
     string alt = altLabel ?? "";
-    string gfx = GraphicsMode.Kitty ? " KITTY" : " SIXEL";
+    bool isAnsi = IsAnsiArt(path);
+    string gfx = isAnsi ? " ANSI" : GraphicsMode.Kitty ? " KITTY" : " SIXEL";
     var name = Path.GetRelativePath(rootFolder, path);
     if (searchQuery != null)
         Console.WriteLine($" /{searchQuery}\u2582  [{index + 1}/{totalFiles}] {name}");
     else
         Console.WriteLine($" [{index + 1}/{totalFiles}] {name}  [{order}{grp}{auto}{alt}{gfx}]  (H help)");
+
+    if (isAnsi)
+    {
+        ShowAnsiArt(path);
+        return;
+    }
 
     GetConsoleSizePixels(out int conWidthPx, out int conHeightPx, out int cellW, out int cellH);
 
@@ -1043,6 +1065,36 @@ static void ShowImage(string displayPath, int totalFiles, int index, SortMode so
     stdout.Write(frame.Data);
     stdout.Flush();
 
+}
+
+static bool IsAnsiArt(string path) => Path.GetExtension(path).Equals(".ans", StringComparison.OrdinalIgnoreCase);
+
+/// <summary>
+/// Draws ANSI art as the text it is, at its own size: centred when it is narrower than the window,
+/// and clipped to the window when it is wider or taller. Scaled like a picture, its characters
+/// would no longer line up with the terminal's.
+/// </summary>
+static void ShowAnsiArt(string path)
+{
+    AnsiArt art;
+    try
+    {
+        art = AnsiArt.Load(path);
+    }
+    catch (Exception ex)
+    {
+        Console.Write($"[3;2H Cannot read {Path.GetFileName(path)}: {ex.Message}");
+        return;
+    }
+
+    int cols = Console.WindowWidth;
+    int rows = Console.WindowHeight - 1; // below the header line
+    int left = art.Width < cols ? (cols - art.Width) / 2 + 1 : 1;
+
+    // As UTF-8 bytes, whatever the console's code page: the art's glyphs are not all in it.
+    using var stdout = Console.OpenStandardOutput();
+    stdout.Write(Encoding.UTF8.GetBytes(art.Render(0, 2, left, cols, rows)));
+    stdout.Flush();
 }
 
 /// <summary>
